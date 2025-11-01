@@ -69,6 +69,8 @@ export class MemStorage implements IStorage {
       sender: "sarah.chen@example.com",
       screenshot: null,
       threadId: "mock-thread-001",
+      inboxId: "mock-inbox-001",
+      messageId: "mock-msg-001",
       createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000), // 2 hours ago
       updatedAt: new Date(now.getTime() - 30 * 60 * 1000), // 30 minutes ago
     };
@@ -99,7 +101,7 @@ You can reply with:
 - CHANGE: [your modifications]
 - NOT THIS to cancel
 
-View your ticket: http://localhost:5000/tickets/${mockTicketId}`,
+View your ticket: https://inbox-feedback-agent.replit.app/tickets/${mockTicketId}`,
       createdAt: new Date(now.getTime() - 1.5 * 60 * 60 * 1000),
     };
     
@@ -176,6 +178,8 @@ View your ticket: http://localhost:5000/tickets/${mockTicketId}`,
       sender: insertTicket.sender,
       screenshot: insertTicket.screenshot ?? null,
       threadId: insertTicket.threadId ?? null,
+      inboxId: insertTicket.inboxId ?? null,
+      messageId: insertTicket.messageId ?? null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useRoute, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2 } from "lucide-react";
@@ -7,12 +8,14 @@ import PriorityIndicator, { type Priority } from "@/components/PriorityIndicator
 import TypeTag, { type TicketType } from "@/components/TypeTag";
 import EmailThread from "@/components/EmailThread";
 import MetadataPanel from "@/components/MetadataPanel";
+import ReplyDialog from "@/components/ReplyDialog";
 import type { Ticket, EmailMessage } from "@shared/schema";
 import { format } from "date-fns";
 
 export default function TicketDetailPage() {
   const [, params] = useRoute("/tickets/:id");
   const [, setLocation] = useLocation();
+  const [replyDialogOpen, setReplyDialogOpen] = useState(false);
   
   const { data: ticket, isLoading: ticketLoading } = useQuery<Ticket>({
     queryKey: ["/api/tickets", params?.id],
@@ -136,11 +139,18 @@ export default function TicketDetailPage() {
               metadata={metadata}
               ticketId={ticket.id}
               onViewMock={() => setLocation(`/mocks/${ticket.id}`)}
-              onReply={() => console.log('Reply clicked')}
+              onReply={() => setReplyDialogOpen(true)}
             />
           </div>
         </div>
       </div>
+
+      <ReplyDialog
+        open={replyDialogOpen}
+        onOpenChange={setReplyDialogOpen}
+        ticketId={ticket.id}
+        senderEmail={ticket.sender}
+      />
     </div>
   );
 }

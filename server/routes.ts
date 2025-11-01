@@ -97,6 +97,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/tickets/:id/reply", async (req, res) => {
+    try {
+      const ticketId = req.params.id;
+      const { content } = req.body;
+
+      if (!content || typeof content !== 'string' || !content.trim()) {
+        return res.status(400).json({ error: "Reply content is required" });
+      }
+
+      // Get the ticket to retrieve inbox_id and message_id
+      const ticket = await storage.getTicket(ticketId);
+      if (!ticket) {
+        return res.status(404).json({ error: "Ticket not found" });
+      }
+
+      if (!ticket.inboxId || !ticket.messageId) {
+        return res.status(400).json({ 
+          error: "Cannot reply to this ticket - missing inbox or message information" 
+        });
+      }
+
+      // Send reply via AgentMail
+      const agentmail = await getUncachableAgentMailClient();
+      await agentmail.inboxes.messages.reply(
+        ticket.inboxId,
+        ticket.messageId,
+        { text: content.trim() }
+      );
+
+      // Store the agent's reply in the conversation
+      await storage.createEmailMessage({
+        ticketId: ticket.id,
+        from: "agent",
+        sender: "agent",
+        content: content.trim(),
+      });
+
+      console.log(`✓ Sent reply for ticket ${ticket.id}`);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Failed to send reply:", error);
+      res.status(500).json({ error: "Failed to send reply" });
+    }
+  });
+
   // AgentMail Webhook Endpoint
   app.post("/api/webhooks/agentmail", async (req, res) => {
     try {
@@ -145,6 +190,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // This is a reply to an existing ticket
         console.log(`Reply to existing ticket ${ticket.id}`);
 
+        // Update ticket with latest message metadata for future replies
+        await storage.updateTicket(ticket.id, {
+          inboxId: inbox_id,
+          messageId: message_id,
+        });
+
         // Store the incoming reply
         await storage.createEmailMessage({
           ticketId: ticket.id,
@@ -168,7 +219,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           shouldReply = true;
           replyText = `Great! I've marked ticket #${ticket.id.slice(0, 8)} as confirmed. We'll work on implementing this feedback.
 
-View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/tickets/${ticket.id}`;
+View your ticket: https://inbox-feedback-agent.replit.app/tickets/${ticket.id}`;
         } else if (contentUpper.startsWith("NO") || contentUpper.includes("NOT THIS")) {
           // User rejected - close the ticket
           newStatus = "closed";
@@ -184,7 +235,7 @@ View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/ti
           shouldReply = true;
           replyText = `Thanks for the clarification! I've added your notes to ticket #${ticket.id.slice(0, 8)}. We'll incorporate these changes.
 
-View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/tickets/${ticket.id}`;
+View your ticket: https://inbox-feedback-agent.replit.app/tickets/${ticket.id}`;
         } else {
           // General reply - just add to conversation
           console.log(`Added reply to ticket ${ticket.id}`);
@@ -245,7 +296,7 @@ View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/ti
           component: ticketData.component
         });
 
-        // Create the ticket with thread_id
+        // Create the ticket with thread_id, inbox_id, and message_id
         ticket = await storage.createTicket({
           type: ticketData.type || "feature",
           title: ticketData.title || subject || "User Feedback",
@@ -261,6 +312,8 @@ View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/ti
           sender: senderEmail,
           screenshot: screenshotUrl,
           threadId: thread_id,
+          inboxId: inbox_id,
+          messageId: message_id,
         });
 
         // Store the incoming email message
@@ -287,7 +340,7 @@ You can reply with:
 - CHANGE: [your modifications]
 - NOT THIS to cancel
 
-View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/tickets/${ticket.id}`;
+View your ticket: https://inbox-feedback-agent.replit.app/tickets/${ticket.id}`;
 
             console.log("Sending reply via AgentMail...");
             await agentmail.inboxes.messages.reply(

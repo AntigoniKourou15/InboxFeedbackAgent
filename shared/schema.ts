@@ -50,6 +50,8 @@ export const tickets = pgTable("tickets", {
   sender: text("sender").notNull(),
   screenshot: text("screenshot"),
   threadId: text("thread_id"),
+  inboxId: text("inbox_id"),
+  messageId: text("message_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
