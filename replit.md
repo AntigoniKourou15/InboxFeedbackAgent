@@ -76,6 +76,7 @@ Preferred communication style: Simple, everyday language.
 - Sender email tracking
 - Optional screenshot URL
 - Next clarifying question
+- Thread ID tracking for email conversation continuity
 
 **Email Messages**: Conversation thread tracking
 - Links to parent ticket
@@ -93,7 +94,9 @@ Preferred communication style: Simple, everyday language.
 
 **Email Service**: 
 - AgentMail for receiving user feedback and sending agent responses
-- Webhook endpoint `/email-events` for incoming messages (planned)
+- Webhook endpoint `/api/webhooks/agentmail` for incoming messages
+- Thread-aware processing: replies in the same thread update existing tickets instead of creating duplicates
+- Response parsing: detects YES (confirms), NO/NOT THIS (closes), and CHANGE (clarifies) responses
 - API integration for sending replies with ticket/mock links
 
 **AI Service**: 
