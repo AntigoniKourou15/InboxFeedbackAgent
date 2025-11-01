@@ -39,6 +39,72 @@ export class MemStorage implements IStorage {
     this.productSettings = undefined;
     this.tickets = new Map();
     this.emailMessages = new Map();
+    
+    // Add mock ticket for preview
+    this.initializeMockData();
+  }
+
+  private initializeMockData() {
+    const mockTicketId = "mock-ticket-001";
+    const now = new Date();
+    
+    const mockTicket: Ticket = {
+      id: mockTicketId,
+      type: "feature",
+      title: "Add dark mode support to dashboard",
+      summary: "Users want the ability to switch between light and dark themes in the dashboard for better viewing comfort during different times of day.",
+      description: "Many early adopters have requested a dark mode option. They mention eye strain when using the dashboard at night and would like a toggle in the settings to switch between light and dark themes. The dark mode should apply consistently across all pages and components.",
+      priority: "p2",
+      component: "UI/Design",
+      suggestedSolution: "Implement a theme toggle in the user settings menu. Use CSS variables for colors and create a dark theme variant. Store the user's preference in localStorage for persistence across sessions.",
+      impact: "High user satisfaction improvement. Approximately 60% of early adopters mentioned preferring dark interfaces. This would reduce eye strain and improve accessibility.",
+      mockParams: {
+        buttons: ["Toggle Dark Mode", "Save Preferences"],
+        inputs: ["Theme Selection"],
+        modals: ["Settings Panel"],
+        labels: ["Appearance", "Theme", "Auto-switch at sunset"]
+      },
+      nextQuestion: "Would you like the dark mode to switch automatically based on time of day, or should it be a manual toggle only?",
+      status: "clarifying",
+      sender: "sarah.chen@example.com",
+      screenshot: null,
+      threadId: "mock-thread-001",
+      createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000), // 2 hours ago
+      updatedAt: new Date(now.getTime() - 30 * 60 * 1000), // 30 minutes ago
+    };
+    
+    this.tickets.set(mockTicketId, mockTicket);
+    
+    // Add mock email messages for the conversation
+    const mockMessage1: EmailMessage = {
+      id: "msg-001",
+      ticketId: mockTicketId,
+      from: "sarah.chen@example.com",
+      sender: "sarah.chen@example.com",
+      content: "Hi! I love using the dashboard but I often work late at night and the bright interface is hard on my eyes. Would it be possible to add a dark mode? I've seen this in other productivity tools and it makes a huge difference for evening work sessions.",
+      createdAt: new Date(now.getTime() - 2 * 60 * 60 * 1000),
+    };
+    
+    const mockMessage2: EmailMessage = {
+      id: "msg-002",
+      ticketId: mockTicketId,
+      from: "agent",
+      sender: "agent",
+      content: `Thanks for your feedback! I've created ticket #${mockTicketId.slice(0, 8)} to track this.
+
+Would you like the dark mode to switch automatically based on time of day, or should it be a manual toggle only?
+
+You can reply with:
+- YES to confirm
+- CHANGE: [your modifications]
+- NOT THIS to cancel
+
+View your ticket: http://localhost:5000/tickets/${mockTicketId}`,
+      createdAt: new Date(now.getTime() - 1.5 * 60 * 60 * 1000),
+    };
+    
+    this.emailMessages.set("msg-001", mockMessage1);
+    this.emailMessages.set("msg-002", mockMessage2);
   }
 
   async getUser(id: string): Promise<User | undefined> {
