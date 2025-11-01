@@ -8,6 +8,7 @@ import fs from "fs";
 import { classifyAndGenerateMock } from "./classify";
 import { getUncachableAgentMailClient } from "./agentmail";
 import { addProductDocumentation } from "./hyperspell";
+import { generateInteractiveMock } from "./generateMock";
 
 const uploadsDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(uploadsDir)) {
@@ -140,6 +141,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Failed to send reply:", error);
       res.status(500).json({ error: "Failed to send reply" });
+    }
+  });
+
+  // Mock Generation Routes
+  app.post("/api/mocks/generate/:id", async (req, res) => {
+    try {
+      const ticketId = req.params.id;
+      
+      console.log(`Generating interactive mock for ticket ${ticketId}...`);
+      const html = await generateInteractiveMock(ticketId);
+      
+      res.setHeader('Content-Type', 'text/html');
+      res.send(html);
+    } catch (error) {
+      console.error("Failed to generate mock:", error);
+      if (error instanceof Error && error.message === "Ticket not found") {
+        return res.status(404).json({ error: "Ticket not found" });
+      }
+      res.status(500).json({ error: "Failed to generate mock" });
     }
   });
 
