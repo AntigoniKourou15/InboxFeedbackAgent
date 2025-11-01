@@ -56,6 +56,11 @@ Preferred communication style: Simple, everyday language.
 - Generation of ticket metadata (priority, component, suggested solution)
 - Mock UI parameter generation for wireframes
 - Clarifying question generation
+- **Hyperspell Memory & Context Layer**:
+  - Product documentation storage and retrieval
+  - Semantic search across stored documentation during classification
+  - Supports both direct content input and URL-based documentation fetching
+  - Documentation automatically indexed and queried to enhance AI classification accuracy
 
 ### Data Models
 
@@ -103,6 +108,13 @@ Preferred communication style: Simple, everyday language.
 - OpenAI API (via Replit AI Integrations)
 - Used for intelligent classification and question generation
 - Product settings provide context for consistent AI behavior
+
+**Hyperspell Service**:
+- Memory and context layer API for AI agents
+- Stores product documentation in searchable collections
+- Semantic search retrieves relevant docs during feedback classification
+- Supports URL fetching: automatically downloads and indexes external documentation
+- Documentation enhances AI's understanding of product context for better mock generation
 
 **Third-party UI Libraries**:
 - Radix UI component primitives (20+ components)

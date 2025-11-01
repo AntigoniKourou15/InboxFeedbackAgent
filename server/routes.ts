@@ -147,13 +147,130 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Documentation Management Routes
   app.post("/api/documentation", async (req, res) => {
     try {
-      const { content, title } = req.body;
+      const { content, title, url } = req.body;
       
-      if (!content || typeof content !== 'string') {
-        return res.status(400).json({ error: "Content is required" });
+      if (!content && !url) {
+        return res.status(400).json({ error: "Either content or URL is required" });
       }
 
-      await addProductDocumentation(content, title);
+      let finalContent = content || "";
+      let finalTitle = title;
+
+      // If URL is provided, fetch the content
+      if (url) {
+        try {
+          // Validate URL format and protocol
+          let urlObj: URL;
+          try {
+            urlObj = new URL(url);
+          } catch {
+            return res.status(400).json({ error: "Invalid URL format" });
+          }
+
+          // Only allow HTTPS (or HTTP for localhost in development)
+          const isDev = process.env.NODE_ENV === 'development';
+          const isLocalhost = urlObj.hostname === 'localhost' || urlObj.hostname === '127.0.0.1';
+          
+          if (urlObj.protocol !== 'https:' && !(isDev && isLocalhost && urlObj.protocol === 'http:')) {
+            return res.status(400).json({ error: "Only HTTPS URLs are allowed (HTTP allowed for localhost in development)" });
+          }
+
+          // Prevent internal network access (SSRF protection)
+          // Block all loopback addresses
+          if (!isLocalhost) {
+            const hostname = urlObj.hostname.toLowerCase();
+            
+            // Block loopback (127.0.0.0/8, ::1)
+            if (hostname.startsWith('127.') || hostname === '::1' || hostname === '[::1]') {
+              return res.status(400).json({ error: "Loopback addresses are not allowed" });
+            }
+            
+            // Block private IP ranges (RFC 1918)
+            const privateRanges = [
+              '10.', // 10.0.0.0/8
+              '172.16.', '172.17.', '172.18.', '172.19.', '172.20.', '172.21.', '172.22.', '172.23.',
+              '172.24.', '172.25.', '172.26.', '172.27.', '172.28.', '172.29.', '172.30.', '172.31.', // 172.16.0.0/12
+              '192.168.' // 192.168.0.0/16
+            ];
+            
+            // Block link-local and carrier-grade NAT
+            const restrictedRanges = [
+              '169.254.', // Link-local (169.254.0.0/16)
+              '100.64.', '100.65.', '100.66.', '100.67.', '100.68.', '100.69.', '100.70.', '100.71.', // Carrier-grade NAT
+              '100.72.', '100.73.', '100.74.', '100.75.', '100.76.', '100.77.', '100.78.', '100.79.',
+              '100.80.', '100.81.', '100.82.', '100.83.', '100.84.', '100.85.', '100.86.', '100.87.',
+              '100.88.', '100.89.', '100.90.', '100.91.', '100.92.', '100.93.', '100.94.', '100.95.',
+              '100.96.', '100.97.', '100.98.', '100.99.', '100.100.', '100.101.', '100.102.', '100.103.',
+              '100.104.', '100.105.', '100.106.', '100.107.', '100.108.', '100.109.', '100.110.', '100.111.',
+              '100.112.', '100.113.', '100.114.', '100.115.', '100.116.', '100.117.', '100.118.', '100.119.',
+              '100.120.', '100.121.', '100.122.', '100.123.', '100.124.', '100.125.', '100.126.', '100.127.'
+            ];
+            
+            // Block cloud metadata endpoints
+            const metadataHosts = [
+              '169.254.169.254', // AWS, Azure, GCP metadata
+              'metadata.google.internal',
+              'metadata.azure.com'
+            ];
+            
+            const allBlockedRanges = [...privateRanges, ...restrictedRanges];
+            if (allBlockedRanges.some(range => hostname.startsWith(range)) || metadataHosts.includes(hostname)) {
+              return res.status(400).json({ error: "Private network or metadata URLs are not allowed. Please use public documentation URLs only." });
+            }
+          }
+
+          // Fetch with timeout and size limit
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+
+          try {
+            const urlResponse = await fetch(url, { 
+              signal: controller.signal,
+              headers: {
+                'User-Agent': 'InboxFeedbackAgent/1.0'
+              }
+            });
+            clearTimeout(timeoutId);
+
+            if (!urlResponse.ok) {
+              return res.status(400).json({ error: `Failed to fetch URL: ${urlResponse.statusText}` });
+            }
+
+            // Check content type
+            const contentType = urlResponse.headers.get('content-type') || '';
+            if (!contentType.includes('text/') && !contentType.includes('application/json')) {
+              return res.status(400).json({ error: "URL must point to text content (HTML, markdown, JSON, etc.)" });
+            }
+
+            // Read with size limit (5MB max)
+            const maxSize = 5 * 1024 * 1024;
+            const fetchedContent = await urlResponse.text();
+            
+            if (fetchedContent.length > maxSize) {
+              return res.status(400).json({ error: "Document too large (max 5MB)" });
+            }
+            
+            // Combine URL reference with fetched content
+            finalContent = `Source: ${url}\n\n${fetchedContent}${content ? '\n\nAdditional Notes:\n' + content : ''}`;
+            
+            // Use URL as title if no title provided
+            if (!finalTitle) {
+              finalTitle = urlObj.pathname.split('/').filter(Boolean).pop() || urlObj.hostname;
+            }
+          } catch (fetchError: any) {
+            clearTimeout(timeoutId);
+            if (fetchError.name === 'AbortError') {
+              return res.status(400).json({ error: "Request timeout - URL took too long to respond" });
+            }
+            throw fetchError;
+          }
+        } catch (fetchError) {
+          console.error("Error fetching URL:", fetchError);
+          return res.status(400).json({ error: "Failed to fetch content from URL" });
+        }
+      }
+
+      await addProductDocumentation(finalContent, finalTitle);
       
       res.json({ 
         success: true, 

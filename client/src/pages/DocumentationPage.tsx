@@ -13,9 +13,10 @@ export default function DocumentationPage() {
   const { toast } = useToast();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [url, setUrl] = useState("");
 
   const addDocMutation = useMutation({
-    mutationFn: async (data: { content: string; title?: string }) => {
+    mutationFn: async (data: { content?: string; title?: string; url?: string }) => {
       const response = await fetch("/api/documentation", {
         method: "POST",
         headers: {
@@ -24,7 +25,8 @@ export default function DocumentationPage() {
         body: JSON.stringify(data),
       });
       if (!response.ok) {
-        throw new Error("Failed to add documentation");
+        const error = await response.json().catch(() => ({ error: "Failed to add documentation" }));
+        throw new Error(error.error || "Failed to add documentation");
       }
       return response.json();
     },
@@ -35,6 +37,7 @@ export default function DocumentationPage() {
       });
       setTitle("");
       setContent("");
+      setUrl("");
     },
     onError: (error: any) => {
       toast({
@@ -47,15 +50,19 @@ export default function DocumentationPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!content.trim()) {
+    if (!content.trim() && !url.trim()) {
       toast({
         title: "Error",
-        description: "Documentation content is required",
+        description: "Either documentation content or URL is required",
         variant: "destructive",
       });
       return;
     }
-    addDocMutation.mutate({ content, title: title || undefined });
+    addDocMutation.mutate({ 
+      content: content || undefined, 
+      title: title || undefined,
+      url: url || undefined 
+    });
   };
 
   return (
@@ -77,8 +84,8 @@ export default function DocumentationPage() {
             <CardHeader>
               <CardTitle>Add Product Documentation</CardTitle>
               <CardDescription>
-                Add documentation about your product to help the AI provide better feedback classification.
-                This documentation will be stored in Hyperspell and queried when analyzing user feedback.
+                Add documentation about your product to help the AI provide better feedback classification and mock generation.
+                You can paste content directly or provide a URL to fetch documentation from external sources.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -95,18 +102,40 @@ export default function DocumentationPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="doc-content">Documentation Content</Label>
+                  <Label htmlFor="doc-url">Documentation URL (optional)</Label>
+                  <Input
+                    id="doc-url"
+                    data-testid="input-doc-url"
+                    type="url"
+                    placeholder="e.g., https://docs.yourproduct.com/features/export"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                  />
+                  <p className="text-sm text-muted-foreground">
+                    Provide a link to <strong>public</strong> documentation - the content will be fetched and indexed automatically.
+                    Only HTTPS URLs to public documentation are accepted for security reasons.
+                  </p>
+                </div>
+
+                <div className="relative flex items-center gap-2 py-2">
+                  <div className="flex-1 border-t" />
+                  <span className="text-xs text-muted-foreground">OR</span>
+                  <div className="flex-1 border-t" />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="doc-content">Documentation Content (optional)</Label>
                   <Textarea
                     id="doc-content"
                     data-testid="input-doc-content"
-                    placeholder="Paste your product documentation here. This could be feature descriptions, design guidelines, API documentation, user guides, or any other information that would help classify and understand user feedback..."
+                    placeholder="Paste your product documentation here. This could be feature descriptions, design guidelines, API documentation, user guides, or any other information that would help classify feedback and generate mocks..."
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
-                    rows={12}
+                    rows={10}
                     className="resize-none font-mono text-sm"
                   />
                   <p className="text-sm text-muted-foreground">
-                    The more context you provide, the better the AI can understand and classify feedback.
+                    Provide either a URL or paste content directly (or both for additional context).
                   </p>
                 </div>
 
