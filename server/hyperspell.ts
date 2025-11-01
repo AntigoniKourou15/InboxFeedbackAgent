@@ -23,13 +23,11 @@ export async function queryProductContext(
   try {
     const client = getHyperspellClient();
     
+    // Query all collections - Hyperspell will return the most relevant documents
     const response = await client.memories.search({
       query: feedbackContent,
       sources: ['collections'],
       options: {
-        collections: {
-          collection: 'product-documentation'
-        },
         max_results: maxResults
       }
     });

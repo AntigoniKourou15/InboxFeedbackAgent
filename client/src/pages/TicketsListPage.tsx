@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import TicketCard from "@/components/TicketCard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Settings, Loader2 } from "lucide-react";
+import { Settings, Loader2, FileText } from "lucide-react";
 import { useLocation } from "wouter";
 import type { TicketStatus } from "@/components/StatusBadge";
 import type { Priority } from "@/components/PriorityIndicator";
@@ -41,15 +41,26 @@ export default function TicketsListPage() {
               {tickets.length}
             </Badge>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setLocation("/settings")}
-            data-testid="button-settings"
-          >
-            <Settings className="w-4 h-4 mr-2" />
-            Product Settings
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setLocation("/documentation")}
+              data-testid="button-documentation"
+            >
+              <FileText className="w-4 h-4 mr-2" />
+              Documentation
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setLocation("/settings")}
+              data-testid="button-settings"
+            >
+              <Settings className="w-4 h-4 mr-2" />
+              Product Settings
+            </Button>
+          </div>
         </div>
 
         <div className="flex gap-2 mb-6" data-testid="filter-bar">

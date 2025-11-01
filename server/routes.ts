@@ -7,6 +7,7 @@ import path from "path";
 import fs from "fs";
 import { classifyAndGenerateMock } from "./classify";
 import { getUncachableAgentMailClient } from "./agentmail";
+import { addProductDocumentation } from "./hyperspell";
 
 const uploadsDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(uploadsDir)) {
@@ -143,6 +144,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // AgentMail Webhook Endpoint
+  // Documentation Management Routes
+  app.post("/api/documentation", async (req, res) => {
+    try {
+      const { content, title } = req.body;
+      
+      if (!content || typeof content !== 'string') {
+        return res.status(400).json({ error: "Content is required" });
+      }
+
+      await addProductDocumentation(content, title);
+      
+      res.json({ 
+        success: true, 
+        message: "Documentation added successfully" 
+      });
+    } catch (error) {
+      console.error("Error adding documentation:", error);
+      res.status(500).json({ error: "Failed to add documentation" });
+    }
+  });
+
   app.post("/api/webhooks/agentmail", async (req, res) => {
     try {
       // Log webhook received without sensitive data
