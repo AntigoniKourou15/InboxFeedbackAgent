@@ -1,0 +1,89 @@
+Goal: Build a simple “Inbox Feedback Agent” app.
+Early users send screenshots + notes to an AgentMail inbox.  
+The agent receives the email, classifies it (feature / bug / UX), creates a structured backlog item, generates a clickable mock page (from templates), and replies by email asking ONE clarifying question until the user confirms “YES”.
+
+Tech stack:
+- Python 3.11
+- FastAPI + Uvicorn
+- SQLite for data
+- Jinja2 for HTML templates
+- httpx for AgentMail API calls
+- OpenAI (or any LLM) for classification + question generation
+- No code generation, only parameterized templates for mocks
+
+Main flow:
+1. AgentMail inbox receives an email → POSTs to our `/email-events` webhook.
+2. We parse the email (sender, subject, body, attachments).
+3. We build a single JSON ticket:
+   {
+     "type": "feature|bug|ux",
+     "title": "...",
+     "summary": "...",
+     "priority": "p1|p2|p3",
+     "component": "reports|onboarding|risk|billing|unknown",
+     "suggested_solution": "...",
+     "impact": "...",
+     "mock_params": {"buttons":[], "inputs":[], "has_modal":false, "labels":{}},
+     "next_question": "string or null",
+     "status": "drafted|clarifying|confirmed"
+   }
+4. Save it in SQLite.
+5. Generate a clickable mock page from a single Jinja template (`mock_feature.html`):
+   - Left side: user’s screenshot
+   - Right side: static wireframe using `mock_params` (buttons, inputs, etc.)
+6. Send an email back via AgentMail API with:
+   - Ticket link `/tickets/{id}`
+   - Mock link `/mocks/{id}.html`
+   - If `next_question` exists, include it; else ask user to reply `YES` or `CHANGE: …`.
+7. On reply:
+   - If text starts with `YES` → mark ticket confirmed; send confirmation email.
+   - If starts with `CHANGE:` → update the ticket fields, re-render mock, send updated draft.
+   - If `NOT THIS` → close ticket.
+
+Project structure:
+/
+├── app/
+│   ├── main.py              # FastAPI app & routes
+│   ├── email_webhooks.py    # /email-events webhook handler
+│   ├── agentmail_client.py  # send/reply emails using AgentMail API
+│   ├── classify.py          # LLM prompts for classification + updates
+│   ├── store.py             # SQLite models + CRUD
+│   ├── templates/
+│   │   ├── tickets_list.html
+│   │   ├── ticket_detail.html
+│   │   └── mock_feature.html
+│   └── uploads/
+│
+├── requirements.txt         # fastapi, uvicorn, jinja2, httpx, openai, sqlalchemy/sqlmodel
+└── README.md                # setup + run instructions
+
+Core routes:
+- POST /email-events     → handle incoming AgentMail webhook
+- GET  /tickets          → list all tickets
+- GET  /tickets/{id}     → show details + status
+- GET  /mocks/{id}.html  → clickable mock HTML
+- (optional) GET /       → landing page or health check
+
+Environment variables (to set in Replit Secrets):
+- AGENTMAIL_API_KEY
+- AGENTMAIL_INBOX_ID
+- AGENTMAIL_WEBHOOK_SECRET (if AgentMail provides one)
+- OPENAI_API_KEY
+- BASE_PUBLIC_URL (e.g. https://your-repl-url)
+- ALLOWLIST_DOMAINS=nekod.co,abnamro.com
+
+Demo script:
+1. Send an email to your AgentMail inbox with a short description + screenshot.
+2. AgentMail triggers /email-events → ticket created.
+3. Visit /tickets → see new backlog item with classification + links.
+4. Check your email → agent’s reply with a question + mock.
+5. Reply “CHANGE: …” → see mock update.
+6. Reply “YES” → receive confirmation email; status becomes CONFIRMED.
+
+Focus on:
+- Working email loop (AgentMail → Replit → AgentMail)
+- One-question feedback loop
+- Simple structured storage (tickets)
+- Parameterized mock rendering (no codegen)
+
+Don’t overbuild: one webhook, one table, one mock template, and short LLM calls.
