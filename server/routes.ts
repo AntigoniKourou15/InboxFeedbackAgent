@@ -136,73 +136,149 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Missing email content" });
       }
 
-      console.log(`Processing email from: ${senderEmail}, subject: ${subject || 'none'}`);
+      console.log(`Processing email from: ${senderEmail}, subject: ${subject || 'none'}, thread: ${thread_id}`);
 
-      // TODO: Handle attachments by fetching binary data from AgentMail API
-      // and saving locally. For now, we'll process feedback without screenshots.
-      let screenshotUrl: string | undefined;
-      if (attachments && attachments.length > 0) {
-        const imageAttachment = attachments.find((att: any) => 
-          att.content_type?.startsWith('image/')
-        );
-        
-        if (imageAttachment) {
-          console.log(`Note: Email has ${attachments.length} attachment(s) including image: ${imageAttachment.filename}`);
-          // In the future, we can fetch and save the attachment:
-          // const agentmail = await getUncachableAgentMailClient();
-          // const binaryData = await agentmail.inboxes.messages.getAttachment(
-          //   inbox_id, message_id, imageAttachment.attachment_id
-          // );
-        }
-      }
+      // Check if this is a reply to an existing thread
+      let ticket = thread_id ? await storage.getTicketByThreadId(thread_id) : undefined;
 
-      // Classify the feedback using AI
-      console.log("Classifying feedback with AI...");
-      const ticketData = await classifyAndGenerateMock(
-        emailContent,
-        senderEmail,
-        screenshotUrl
-      );
+      if (ticket) {
+        // This is a reply to an existing ticket
+        console.log(`Reply to existing ticket ${ticket.id}`);
 
-      console.log("AI classification complete:", {
-        type: ticketData.type,
-        priority: ticketData.priority,
-        component: ticketData.component
-      });
+        // Store the incoming reply
+        await storage.createEmailMessage({
+          ticketId: ticket.id,
+          from: senderEmail,
+          sender: senderEmail,
+          content: emailContent,
+        });
 
-      // Create the ticket with required fields
-      const ticket = await storage.createTicket({
-        type: ticketData.type || "feature",
-        title: ticketData.title || subject || "User Feedback",
-        summary: ticketData.summary || emailContent.substring(0, 200),
-        description: ticketData.description,
-        priority: ticketData.priority || "p2",
-        component: ticketData.component || "unknown",
-        suggestedSolution: ticketData.suggestedSolution,
-        impact: ticketData.impact,
-        mockParams: ticketData.mockParams,
-        nextQuestion: ticketData.nextQuestion,
-        status: ticketData.status || "drafted",
-        sender: senderEmail,
-        screenshot: screenshotUrl,
-      });
+        // Parse user response and update ticket status
+        const contentUpper = emailContent.trim().toUpperCase();
+        let newStatus = ticket.status;
+        let shouldReply = false;
+        let replyText = "";
 
-      // Store the incoming email message
-      await storage.createEmailMessage({
-        ticketId: ticket.id,
-        from: senderEmail,
-        sender: senderEmail,
-        content: emailContent,
-      });
-
-      console.log(`✓ Created ticket ${ticket.id} with status: ${ticket.status}`);
-
-      // If there's a clarifying question, send it back via AgentMail
-      if (ticket.nextQuestion) {
-        try {
-          const agentmail = await getUncachableAgentMailClient();
+        if (contentUpper.startsWith("YES")) {
+          // User confirmed - mark as confirmed
+          newStatus = "confirmed";
+          await storage.updateTicket(ticket.id, { status: "confirmed" });
+          console.log(`✓ Ticket ${ticket.id} confirmed by user`);
           
-          const replyText = `Thanks for your feedback! I've created ticket #${ticket.id.slice(0, 8)} to track this.
+          shouldReply = true;
+          replyText = `Great! I've marked ticket #${ticket.id.slice(0, 8)} as confirmed. We'll work on implementing this feedback.
+
+View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/tickets/${ticket.id}`;
+        } else if (contentUpper.startsWith("NO") || contentUpper.includes("NOT THIS")) {
+          // User rejected - close the ticket
+          newStatus = "closed";
+          await storage.updateTicket(ticket.id, { status: "closed" });
+          console.log(`✓ Ticket ${ticket.id} closed by user`);
+          
+          shouldReply = true;
+          replyText = `Understood. I've closed ticket #${ticket.id.slice(0, 8)}. Feel free to send more feedback anytime!`;
+        } else if (contentUpper.startsWith("CHANGE:") || contentUpper.includes("CHANGE:")) {
+          // User wants modifications - keep as clarifying and acknowledge
+          console.log(`User requested changes for ticket ${ticket.id}`);
+          
+          shouldReply = true;
+          replyText = `Thanks for the clarification! I've added your notes to ticket #${ticket.id.slice(0, 8)}. We'll incorporate these changes.
+
+View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/tickets/${ticket.id}`;
+        } else {
+          // General reply - just add to conversation
+          console.log(`Added reply to ticket ${ticket.id}`);
+        }
+
+        // Send reply if needed
+        if (shouldReply) {
+          try {
+            const agentmail = await getUncachableAgentMailClient();
+            await agentmail.inboxes.messages.reply(inbox_id, message_id, { text: replyText });
+            
+            // Store agent's reply
+            await storage.createEmailMessage({
+              ticketId: ticket.id,
+              from: "agent",
+              sender: "agent",
+              content: replyText,
+            });
+            
+            console.log(`✓ Sent acknowledgment for ticket ${ticket.id}`);
+          } catch (emailError) {
+            console.error("Failed to send reply:", emailError);
+          }
+        }
+
+        res.status(200).json({ 
+          success: true, 
+          ticketId: ticket.id,
+          status: newStatus,
+          isReply: true
+        });
+      } else {
+        // New ticket - classify and create
+        console.log("Creating new ticket");
+
+        // Handle attachments
+        let screenshotUrl: string | undefined;
+        if (attachments && attachments.length > 0) {
+          const imageAttachment = attachments.find((att: any) => 
+            att.content_type?.startsWith('image/')
+          );
+          if (imageAttachment) {
+            console.log(`Note: Email has ${attachments.length} attachment(s) including image: ${imageAttachment.filename}`);
+          }
+        }
+
+        // Classify the feedback using AI
+        console.log("Classifying feedback with AI...");
+        const ticketData = await classifyAndGenerateMock(
+          emailContent,
+          senderEmail,
+          screenshotUrl
+        );
+
+        console.log("AI classification complete:", {
+          type: ticketData.type,
+          priority: ticketData.priority,
+          component: ticketData.component
+        });
+
+        // Create the ticket with thread_id
+        ticket = await storage.createTicket({
+          type: ticketData.type || "feature",
+          title: ticketData.title || subject || "User Feedback",
+          summary: ticketData.summary || emailContent.substring(0, 200),
+          description: ticketData.description,
+          priority: ticketData.priority || "p2",
+          component: ticketData.component || "unknown",
+          suggestedSolution: ticketData.suggestedSolution,
+          impact: ticketData.impact,
+          mockParams: ticketData.mockParams,
+          nextQuestion: ticketData.nextQuestion,
+          status: ticketData.status || "drafted",
+          sender: senderEmail,
+          screenshot: screenshotUrl,
+          threadId: thread_id,
+        });
+
+        // Store the incoming email message
+        await storage.createEmailMessage({
+          ticketId: ticket.id,
+          from: senderEmail,
+          sender: senderEmail,
+          content: emailContent,
+        });
+
+        console.log(`✓ Created ticket ${ticket.id} with status: ${ticket.status}`);
+
+        // If there's a clarifying question, send it back via AgentMail
+        if (ticket.nextQuestion) {
+          try {
+            const agentmail = await getUncachableAgentMailClient();
+            
+            const replyText = `Thanks for your feedback! I've created ticket #${ticket.id.slice(0, 8)} to track this.
 
 ${ticket.nextQuestion}
 
@@ -213,35 +289,37 @@ You can reply with:
 
 View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/tickets/${ticket.id}`;
 
-          console.log("Sending reply via AgentMail...");
-          await agentmail.inboxes.messages.reply(
-            inbox_id,
-            message_id,
-            {
-              text: replyText,
-            }
-          );
+            console.log("Sending reply via AgentMail...");
+            await agentmail.inboxes.messages.reply(
+              inbox_id,
+              message_id,
+              {
+                text: replyText,
+              }
+            );
 
-          // Store the agent's reply
-          await storage.createEmailMessage({
-            ticketId: ticket.id,
-            from: "agent",
-            sender: "agent",
-            content: replyText,
-          });
+            // Store the agent's reply
+            await storage.createEmailMessage({
+              ticketId: ticket.id,
+              from: "agent",
+              sender: "agent",
+              content: replyText,
+            });
 
-          console.log(`✓ Sent clarifying question for ticket ${ticket.id}`);
-        } catch (emailError) {
-          console.error("Failed to send reply email:", emailError);
-          // Don't fail the webhook - ticket was still created
+            console.log(`✓ Sent clarifying question for ticket ${ticket.id}`);
+          } catch (emailError) {
+            console.error("Failed to send reply email:", emailError);
+            // Don't fail the webhook - ticket was still created
+          }
         }
-      }
 
-      res.status(200).json({ 
-        success: true, 
-        ticketId: ticket.id,
-        status: ticket.status 
-      });
+        res.status(200).json({ 
+          success: true, 
+          ticketId: ticket.id,
+          status: ticket.status,
+          isReply: false
+        });
+      }
     } catch (error) {
       console.error("Webhook processing error:", error);
       if (error instanceof Error) {

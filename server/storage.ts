@@ -20,6 +20,7 @@ export interface IStorage {
   
   getTickets(): Promise<Ticket[]>;
   getTicket(id: string): Promise<Ticket | undefined>;
+  getTicketByThreadId(threadId: string): Promise<Ticket | undefined>;
   createTicket(ticket: InsertTicket): Promise<Ticket>;
   updateTicket(id: string, ticket: Partial<InsertTicket>): Promise<Ticket | undefined>;
   
@@ -85,6 +86,12 @@ export class MemStorage implements IStorage {
     return this.tickets.get(id);
   }
 
+  async getTicketByThreadId(threadId: string): Promise<Ticket | undefined> {
+    return Array.from(this.tickets.values()).find(
+      (ticket) => ticket.threadId === threadId
+    );
+  }
+
   async createTicket(insertTicket: InsertTicket): Promise<Ticket> {
     const id = randomUUID();
     const ticket: Ticket = {
@@ -102,6 +109,7 @@ export class MemStorage implements IStorage {
       status: insertTicket.status ?? "drafted",
       sender: insertTicket.sender,
       screenshot: insertTicket.screenshot ?? null,
+      threadId: insertTicket.threadId ?? null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
