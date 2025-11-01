@@ -5,6 +5,8 @@ import multer from "multer";
 import { insertProductSettingsSchema } from "@shared/schema";
 import path from "path";
 import fs from "fs";
+import { classifyAndGenerateMock } from "./classify";
+import { getUncachableAgentMailClient } from "./agentmail";
 
 const uploadsDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(uploadsDir)) {
@@ -92,6 +94,112 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(messages);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch messages" });
+    }
+  });
+
+  // AgentMail Webhook Endpoint
+  app.post("/api/webhooks/agentmail", async (req, res) => {
+    try {
+      console.log("Received AgentMail webhook:", JSON.stringify(req.body, null, 2));
+      
+      const { from, text, html, subject, attachments, inbox_id, message_id, thread_id } = req.body;
+      
+      if (!from || (!text && !html && !subject)) {
+        return res.status(400).json({ error: "Missing required fields (from, and at least one of: text, html, subject)" });
+      }
+
+      // Extract screenshot URL if present
+      let screenshotUrl: string | undefined;
+      if (attachments && attachments.length > 0) {
+        const imageAttachment = attachments.find((att: any) => 
+          att.content_type?.startsWith('image/')
+        );
+        if (imageAttachment) {
+          screenshotUrl = imageAttachment.url;
+        }
+      }
+
+      // Classify the feedback using AI
+      const ticketData = await classifyAndGenerateMock(
+        text || html || subject || "",
+        from,
+        screenshotUrl
+      );
+
+      // Create the ticket with required fields
+      const ticket = await storage.createTicket({
+        type: ticketData.type || "feature",
+        title: ticketData.title || "User Feedback",
+        summary: ticketData.summary || text?.substring(0, 200) || "",
+        description: ticketData.description,
+        priority: ticketData.priority || "p2",
+        component: ticketData.component || "unknown",
+        suggestedSolution: ticketData.suggestedSolution,
+        impact: ticketData.impact,
+        mockParams: ticketData.mockParams,
+        nextQuestion: ticketData.nextQuestion,
+        status: ticketData.status || "drafted",
+        sender: from,
+        screenshot: screenshotUrl,
+      });
+
+      // Store the incoming email message
+      await storage.createEmailMessage({
+        ticketId: ticket.id,
+        from: from,
+        sender: from,
+        content: text || html || subject || "",
+      });
+
+      console.log(`Created ticket ${ticket.id} with status: ${ticket.status}`);
+
+      // If there's a clarifying question, send it back via AgentMail
+      if (ticket.nextQuestion) {
+        try {
+          const agentmail = await getUncachableAgentMailClient();
+          
+          const replyText = `Thanks for your feedback! I've created ticket #${ticket.id.slice(0, 8)} to track this.
+
+${ticket.nextQuestion}
+
+You can reply with:
+- YES to confirm
+- CHANGE: [your modifications]
+- NOT THIS to cancel
+
+View your ticket: ${process.env.REPLIT_DEV_DOMAIN || 'http://localhost:5000'}/tickets/${ticket.id}`;
+
+          await agentmail.inboxes.messages.reply(
+            inbox_id,
+            message_id,
+            {
+              text: replyText,
+            }
+          );
+
+          // Store the agent's reply
+          await storage.createEmailMessage({
+            ticketId: ticket.id,
+            from: "agent",
+            sender: "agent",
+            content: replyText,
+          });
+
+          console.log(`Sent clarifying question for ticket ${ticket.id}`);
+        } catch (emailError) {
+          console.error("Failed to send reply email:", emailError);
+          // Don't fail the webhook - ticket was still created
+        }
+      }
+
+      res.status(200).json({ 
+        success: true, 
+        ticketId: ticket.id,
+        status: ticket.status 
+      });
+    } catch (error) {
+      console.error("Webhook processing error:", error);
+      res.status(500).json({ error: "Failed to process webhook" });
     }
   });
 
