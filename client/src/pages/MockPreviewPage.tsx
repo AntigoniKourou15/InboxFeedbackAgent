@@ -94,8 +94,8 @@ export default function MockPreviewPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <div className="border-b border-border bg-card">
+    <div className="h-screen bg-background flex flex-col overflow-hidden">
+      <div className="border-b border-border bg-card flex-shrink-0">
         <div className="max-w-[1800px] mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <Button
