@@ -12,6 +12,7 @@ export default function MockPreviewPage() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [mockHtml, setMockHtml] = useState<string>("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const hasGeneratedRef = useRef<string | null>(null);
   const { toast } = useToast();
   
   const ticketId = params?.id;
@@ -61,13 +62,22 @@ export default function MockPreviewPage() {
     }
   }, [ticketId, toast]);
 
-  // Generate mock when ticket is loaded
+  // Generate mock when ticket is loaded (only once per ticket)
   useEffect(() => {
-    if (ticket && !mockHtml && !isGenerating) {
+    if (ticket && !mockHtml && !isGenerating && hasGeneratedRef.current !== ticket.id) {
       console.log("Ticket loaded, generating mock:", ticket.id);
+      hasGeneratedRef.current = ticket.id;
       generateMock();
     }
   }, [ticket, mockHtml, isGenerating, generateMock]);
+  
+  // Reset when ticket changes
+  useEffect(() => {
+    if (ticketId && hasGeneratedRef.current !== ticketId) {
+      setMockHtml("");
+      hasGeneratedRef.current = null;
+    }
+  }, [ticketId]);
 
   if (isLoadingTicket) {
     return (
