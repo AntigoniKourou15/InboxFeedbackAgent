@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useRoute, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import type { Ticket } from "@shared/schema";
 
 export default function MockPreviewPage() {
@@ -11,6 +12,7 @@ export default function MockPreviewPage() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [mockHtml, setMockHtml] = useState<string>("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const { toast } = useToast();
   
   const ticketId = params?.id;
 
@@ -19,46 +21,53 @@ export default function MockPreviewPage() {
     enabled: !!ticketId,
   });
 
-  const generateMock = async () => {
-    if (!ticketId) return;
+  const generateMock = useCallback(async () => {
+    if (!ticketId) {
+      console.log("No ticket ID available");
+      return;
+    }
     
+    console.log("Starting mock generation for ticket:", ticketId);
     setIsGenerating(true);
     try {
       const response = await fetch(`/api/mocks/generate/${ticketId}`, {
         method: "POST",
       });
       
+      console.log("Mock generation response status:", response.status);
+      
       if (!response.ok) {
+        const error = await response.text();
+        console.error("Mock generation failed:", error);
         throw new Error("Failed to generate mock");
       }
       
       const html = await response.text();
+      console.log("Received HTML, length:", html.length);
       setMockHtml(html);
+      toast({
+        title: "Mock Generated",
+        description: "Interactive mockup has been created successfully.",
+      });
     } catch (error) {
       console.error("Error generating mock:", error);
+      toast({
+        title: "Generation Failed",
+        description: error instanceof Error ? error.message : "Failed to generate mock",
+        variant: "destructive",
+      });
     } finally {
       setIsGenerating(false);
     }
-  };
+  }, [ticketId, toast]);
 
-  // Generate mock on mount
+  // Generate mock when ticket is loaded
   useEffect(() => {
-    if (ticketId && !mockHtml) {
+    if (ticket && !mockHtml && !isGenerating) {
+      console.log("Ticket loaded, generating mock:", ticket.id);
       generateMock();
     }
-  }, [ticketId]);
-
-  // Update iframe content when mockHtml changes
-  useEffect(() => {
-    if (iframeRef.current && mockHtml) {
-      const iframeDoc = iframeRef.current.contentDocument;
-      if (iframeDoc) {
-        iframeDoc.open();
-        iframeDoc.write(mockHtml);
-        iframeDoc.close();
-      }
-    }
-  }, [mockHtml]);
+  }, [ticket, mockHtml, isGenerating, generateMock]);
 
   if (isLoadingTicket) {
     return (
@@ -129,9 +138,10 @@ export default function MockPreviewPage() {
         ) : mockHtml ? (
           <iframe
             ref={iframeRef}
+            srcDoc={mockHtml}
             className="w-full h-full border-0"
             title="Interactive Mock"
-            sandbox="allow-scripts allow-same-origin"
+            sandbox="allow-scripts"
             data-testid="iframe-mock"
           />
         ) : (

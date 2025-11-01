@@ -55,30 +55,31 @@ ${designContext}
   const prompt = `${contextPrompt}
 
 TASK:
-Generate a complete, interactive HTML page that demonstrates exactly how this feature would work in the product.
+Create a simple, focused HTML mockup that shows ONLY the specific feature the user requested.
 
 REQUIREMENTS:
-1. Create a full HTML document with embedded CSS and JavaScript
-2. Use modern, clean design that matches the product's style
-3. Make it fully interactive - buttons should work, forms should validate, modals should open/close
-4. Include realistic placeholder data relevant to the feature
-5. Use semantic HTML5 and responsive design
-6. Style it professionally with attention to:
-   - Typography hierarchy
-   - Consistent spacing and padding
-   - Appropriate color scheme (professional, not garish)
-   - Button states (hover, active, disabled)
-   - Form validation feedback
-7. Add subtle animations and transitions for better UX
-8. Make sure all interactive elements from mockParams are functional
+1. Keep it minimal and focused - show just the requested feature
+2. Create a single page with the specific button/component/feature mentioned in the ticket
+3. Use clean, modern styling with neutral colors
+4. Make interactive elements functional (buttons click, forms validate, etc.)
+5. Include only what's necessary - no extra navigation, headers, or unrelated UI
+6. Use simple, readable typography
+7. Center the feature on the page for easy viewing
+
+STYLE GUIDELINES:
+- Use a neutral color palette (grays, whites, one accent color)
+- Keep spacing generous and clean
+- Make buttons and inputs clearly visible
+- Add basic hover states for interactive elements
+- Use sans-serif fonts
 
 IMPORTANT:
 - DO NOT include external dependencies or CDN links
 - All CSS must be in a <style> tag
-- All JavaScript must be in a <script> tag
-- The page must be completely self-contained
-- Focus on the specific feature requested, not the entire application
-- Make it look production-ready, not like a wireframe
+- All JavaScript must be in a <script> tag  
+- Keep it simple - focus only on demonstrating the requested feature
+- No complex layouts or full application scaffolding
+- The mockup should show exactly what the user described in their feedback
 
 Return ONLY the complete HTML document, no explanations or markdown code blocks.`;
 
