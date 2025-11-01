@@ -14,81 +14,50 @@ export async function generateInteractiveMock(ticketId: string): Promise<string>
     throw new Error("Ticket not found");
   }
 
-  // Get product context
+  // Get product context (screenshots and design notes)
   const productSettings = await storage.getProductSettings();
-  
-  // Query Hyperspell for relevant design documentation
-  const designContext = await queryProductContext(
-    `${ticket.title} ${ticket.description} design system UI components`,
-    5
-  );
 
-  // Build comprehensive context for AI
-  let contextPrompt = `You are creating an interactive HTML mockup for a product feature request.
+  // Build context for AI - keep it minimal for speed
+  let contextPrompt = `Create a full-page HTML mockup for: ${ticket.title}
 
-TICKET DETAILS:
-Title: ${ticket.title}
-Type: ${ticket.type}
-Description: ${ticket.description}
-Suggested Solution: ${ticket.suggestedSolution || "Not specified"}
-Component: ${ticket.component}
-Priority: ${ticket.priority}
-
-MOCK PARAMETERS:
-${JSON.stringify(ticket.mockParams, null, 2)}
+FEATURE REQUEST:
+${ticket.description || ticket.title}
 `;
 
-  if (productSettings) {
-    contextPrompt += `\n\nPRODUCT CONTEXT:
-Product Name: ${productSettings.productName}
-Product Description: ${productSettings.productDescription || "Not provided"}
-Design Notes: ${productSettings.designNotes || "Not provided"}
-`;
+  if (productSettings?.designNotes) {
+    contextPrompt += `\nDESIGN STYLE: ${productSettings.designNotes}`;
   }
 
-  if (designContext) {
-    contextPrompt += `\n\nDESIGN DOCUMENTATION:
-${designContext}
-`;
+  if (productSettings?.referenceImages && productSettings.referenceImages.length > 0) {
+    contextPrompt += `\nREFERENCE IMAGES (match this style): ${productSettings.referenceImages.join(', ')}`;
   }
 
   const prompt = `${contextPrompt}
 
-TASK:
-Create a simple, focused HTML mockup that shows ONLY the specific feature the user requested.
+Create a simple, full-page HTML mockup showing this feature.
 
 REQUIREMENTS:
-1. Keep it minimal and focused - show just the requested feature
-2. Create a single page with the specific button/component/feature mentioned in the ticket
-3. Use clean, modern styling with neutral colors
-4. Make interactive elements functional (buttons click, forms validate, etc.)
-5. Include only what's necessary - no extra navigation, headers, or unrelated UI
-6. Use simple, readable typography
-7. Center the feature on the page for easy viewing
+- Full page layout (header, content area, maybe sidebar)
+- Show ONLY the specific button/feature requested - keep it minimal
+- Match the design style from reference images if provided
+- Make it functional (buttons click, basic interactions)
+- Self-contained (no external links/CDN)
+- Clean, modern design
 
-STYLE GUIDELINES:
-- Use a neutral color palette (grays, whites, one accent color)
-- Keep spacing generous and clean
-- Make buttons and inputs clearly visible
-- Add basic hover states for interactive elements
-- Use sans-serif fonts
-
-IMPORTANT:
-- DO NOT include external dependencies or CDN links
-- All CSS must be in a <style> tag
-- All JavaScript must be in a <script> tag  
-- Keep it simple - focus only on demonstrating the requested feature
-- No complex layouts or full application scaffolding
-- The mockup should show exactly what the user described in their feedback
-
-Return ONLY the complete HTML document, no explanations or markdown code blocks.`;
+Return ONLY the HTML document, no markdown.`;
 
   try {
+    // Set 25 second timeout to ensure we finish within 30 seconds total
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
+
     const response = await openai.chat.completions.create({
       model: "gpt-5",
       messages: [{ role: "user", content: prompt }],
-      max_completion_tokens: 16000,
-    });
+      max_completion_tokens: 4000, // Reduced for faster generation
+    }, {
+      signal: controller.signal as any,
+    }).finally(() => clearTimeout(timeoutId));
 
     const htmlContent = response.choices[0]?.message?.content;
     if (!htmlContent) {
