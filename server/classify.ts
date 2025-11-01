@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { storage } from "./storage";
 import type { InsertTicket } from "@shared/schema";
+import { queryProductContext } from "./hyperspell";
 
 // This is using Replit's AI Integrations service, which provides OpenAI-compatible API access without requiring your own OpenAI API key.
 const openai = new OpenAI({
@@ -34,6 +35,9 @@ export async function classifyAndGenerateMock(
   // Fetch product settings to include in context
   const productSettings = await storage.getProductSettings();
   
+  // Query Hyperspell for relevant product documentation
+  const hyperspellContext = await queryProductContext(emailBody, 5);
+  
   // Build product context for the AI
   let productContext = "";
   if (productSettings) {
@@ -45,6 +49,13 @@ Design Notes: ${productSettings.designNotes || "Not provided"}
 Number of Reference Images: ${productSettings.referenceImages?.length || 0}
 
 When generating mock parameters, ensure they match the design style and patterns of ${productSettings.productName}.
+`;
+  }
+
+  // Add Hyperspell-retrieved documentation if available
+  if (hyperspellContext) {
+    productContext += `\n\nRELEVANT PRODUCT DOCUMENTATION:
+${hyperspellContext}
 `;
   }
 

@@ -18,24 +18,28 @@ export function getHyperspellClient(): Hyperspell {
  */
 export async function queryProductContext(
   feedbackContent: string,
-  limit: number = 5
+  maxResults: number = 5
 ): Promise<string> {
   try {
     const client = getHyperspellClient();
     
-    const results = await client.query({
-      userId: 'product-docs',
+    const response = await client.memories.search({
       query: feedbackContent,
-      collection: 'product-documentation',
-      limit,
+      sources: ['collections'],
+      options: {
+        collections: {
+          collection: 'product-documentation'
+        },
+        max_results: maxResults
+      }
     });
 
-    if (!results || results.length === 0) {
+    if (!response.documents || response.documents.length === 0) {
       return "";
     }
 
-    const contextParts = results.map((result: any, index: number) => {
-      return `[Doc ${index + 1}] ${result.content}`;
+    const contextParts = response.documents.map((doc: any, index: number) => {
+      return `[Doc ${index + 1}] ${doc.text || doc.content}`;
     });
 
     return contextParts.join('\n\n');
@@ -50,16 +54,15 @@ export async function queryProductContext(
  */
 export async function addProductDocumentation(
   content: string,
-  metadata?: Record<string, any>
+  title?: string
 ): Promise<void> {
   try {
     const client = getHyperspellClient();
     
-    await client.addMemory({
-      userId: 'product-docs',
-      content,
+    await client.memories.add({
+      text: content,
       collection: 'product-documentation',
-      metadata,
+      title,
     });
     
     console.log('✓ Added documentation to Hyperspell');
