@@ -7,6 +7,7 @@ import NotFound from "@/pages/not-found";
 import TicketsListPage from "@/pages/TicketsListPage";
 import TicketDetailPage from "@/pages/TicketDetailPage";
 import MockPreviewPage from "@/pages/MockPreviewPage";
+import SettingsPage from "@/pages/SettingsPage";
 
 function Router() {
   return (
@@ -14,6 +15,7 @@ function Router() {
       <Route path="/" component={TicketsListPage} />
       <Route path="/tickets/:id" component={TicketDetailPage} />
       <Route path="/mocks/:id" component={MockPreviewPage} />
+      <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
     </Switch>
   );

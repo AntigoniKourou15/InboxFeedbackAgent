@@ -64,8 +64,11 @@ export class MemStorage implements IStorage {
   async updateProductSettings(settings: InsertProductSettings): Promise<ProductSettings> {
     const id = this.productSettings?.id || randomUUID();
     const productSettings: ProductSettings = {
-      ...settings,
       id,
+      productName: settings.productName,
+      productDescription: settings.productDescription ?? null,
+      referenceImages: settings.referenceImages ?? [],
+      designNotes: settings.designNotes ?? null,
       updatedAt: new Date(),
     };
     this.productSettings = productSettings;
@@ -85,8 +88,20 @@ export class MemStorage implements IStorage {
   async createTicket(insertTicket: InsertTicket): Promise<Ticket> {
     const id = randomUUID();
     const ticket: Ticket = {
-      ...insertTicket,
       id,
+      type: insertTicket.type,
+      title: insertTicket.title,
+      summary: insertTicket.summary,
+      description: insertTicket.description ?? null,
+      priority: insertTicket.priority,
+      component: insertTicket.component,
+      suggestedSolution: insertTicket.suggestedSolution ?? null,
+      impact: insertTicket.impact ?? null,
+      mockParams: insertTicket.mockParams ?? null,
+      nextQuestion: insertTicket.nextQuestion ?? null,
+      status: insertTicket.status ?? "drafted",
+      sender: insertTicket.sender,
+      screenshot: insertTicket.screenshot ?? null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

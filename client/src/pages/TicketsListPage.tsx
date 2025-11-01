@@ -2,6 +2,8 @@ import { useState } from "react";
 import TicketCard from "@/components/TicketCard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Settings } from "lucide-react";
+import { useLocation } from "wouter";
 import type { TicketStatus } from "@/components/StatusBadge";
 
 // TODO: remove mock functionality
@@ -75,6 +77,7 @@ const mockTickets = [
 ];
 
 export default function TicketsListPage() {
+  const [, setLocation] = useLocation();
   const [filterStatus, setFilterStatus] = useState<TicketStatus | "all">("all");
 
   const filteredTickets = filterStatus === "all" 
@@ -91,6 +94,15 @@ export default function TicketsListPage() {
               {mockTickets.length}
             </Badge>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setLocation("/settings")}
+            data-testid="button-settings"
+          >
+            <Settings className="w-4 h-4 mr-2" />
+            Product Settings
+          </Button>
         </div>
 
         <div className="flex gap-2 mb-6" data-testid="filter-bar">
