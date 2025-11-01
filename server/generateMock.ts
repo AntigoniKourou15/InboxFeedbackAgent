@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { storage } from "./storage";
 import { queryProductContext } from "./hyperspell";
+import type { Ticket } from "@shared/schema";
 
 const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
@@ -43,10 +44,6 @@ Product Name: ${productSettings.productName}
 Product Description: ${productSettings.productDescription || "Not provided"}
 Design Notes: ${productSettings.designNotes || "Not provided"}
 `;
-    
-    if (productSettings.referenceImages && productSettings.referenceImages.length > 0) {
-      contextPrompt += `Reference Images: ${productSettings.referenceImages.join(', ')}\n`;
-    }
   }
 
   if (designContext) {
@@ -58,16 +55,16 @@ ${designContext}
   const prompt = `${contextPrompt}
 
 TASK:
-Create a simple, full-page HTML mockup that shows the specific feature the user requested.
+Create a simple, focused HTML mockup that shows ONLY the specific feature the user requested.
 
 REQUIREMENTS:
-1. Full page layout (header, content area)
-2. Show ONLY the specific button/component/feature mentioned in the ticket
+1. Keep it minimal and focused - show just the requested feature
+2. Create a single page with the specific button/component/feature mentioned in the ticket
 3. Use clean, modern styling with neutral colors
-4. Make interactive elements functional (buttons click, forms validate, modals open/close, etc.)
-5. Include only what's necessary - keep it minimal and focused
+4. Make interactive elements functional (buttons click, forms validate, etc.)
+5. Include only what's necessary - no extra navigation, headers, or unrelated UI
 6. Use simple, readable typography
-7. Self-contained (no external CDN links)
+7. Center the feature on the page for easy viewing
 
 STYLE GUIDELINES:
 - Use a neutral color palette (grays, whites, one accent color)
@@ -81,6 +78,7 @@ IMPORTANT:
 - All CSS must be in a <style> tag
 - All JavaScript must be in a <script> tag  
 - Keep it simple - focus only on demonstrating the requested feature
+- No complex layouts or full application scaffolding
 - The mockup should show exactly what the user described in their feedback
 
 Return ONLY the complete HTML document, no explanations or markdown code blocks.`;
@@ -89,7 +87,7 @@ Return ONLY the complete HTML document, no explanations or markdown code blocks.
     const response = await openai.chat.completions.create({
       model: "gpt-5",
       messages: [{ role: "user", content: prompt }],
-      max_completion_tokens: 8000,
+      max_completion_tokens: 16000,
     });
 
     const htmlContent = response.choices[0]?.message?.content;
